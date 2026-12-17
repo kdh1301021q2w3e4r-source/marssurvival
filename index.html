@@ -1,0 +1,974 @@
+<title>화성 거주 프로젝트</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="화성에 기지를 세우는 60솔짜리 턴제 생존 경영 게임. 산소, 물, 식량, 전력을 관리하고 먼지 폭풍과 태양 입자 폭풍을 견디며 대원 수를 늘린다. 브라우저에서 바로 플레이하며 우주 기지 건설 시뮬레이션과 비슷하다. 어두운 우주선 계기판 느낌의 화면.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* 레이아웃: 상단 상태바 → 자원 7칸 → [맵 + 행동줄] | [미션 + 탭 패널]. 하나의 어두운 계기판 세계관 */
+:root {
+  --bg: #0b0d14; --panel: #151925; --panel2: #1d2334; --line: #2b3248; --text: #eceff6; --muted: #a3acc1;
+  --mars: #ee7a45; --mars-d: #b84a22; --ok: #5fd7ab; --warn: #ffc857; --bad: #ff6b6b;
+  --o2: #7dd3fc; --water: #5ea8ff; --food: #8de59f; --power: #ffd84d; --mat: #f0a868; --sci: #c3b2ff;
+  --disp: 'Chakra Petch', 'Noto Sans KR', system-ui, sans-serif; --body: 'Noto Sans KR', system-ui, -apple-system, 'Malgun Gothic', sans-serif;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 var(--body);
+  padding-block: 12px 28px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  background-image: radial-gradient(900px 380px at 85% -10%, rgba(238,122,69,.16), transparent 70%); background-repeat: no-repeat; }
+button { font: inherit; color: inherit; cursor: pointer; }
+button:focus-visible, .card:focus-visible { outline: 2px solid var(--warn); outline-offset: 2px; }
+.app { max-width: 1180px; margin: 0 auto; display: grid; gap: 12px; }
+.top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+.brand h1 { margin: 0; font: 700 20px/1.1 var(--disp); letter-spacing: .02em; }
+.brand small { color: var(--mars); font: 600 11px var(--disp); letter-spacing: .16em; text-transform: uppercase; }
+.solbox { flex: 1 1 240px; min-width: 0; display: flex; align-items: center; gap: 10px; }
+.solnum { font: 700 22px var(--disp); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.solnum span { color: var(--muted); font-size: 14px; }
+.bar { flex: 1; height: 8px; border-radius: 99px; background: var(--panel2); overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--mars-d), var(--mars)); transition: width .4s; }
+.btn { border: 1px solid var(--line); background: var(--panel2); border-radius: 10px; padding: 8px 14px; font-weight: 500; transition: background .15s, transform .1s; }
+.btn:hover:not(:disabled) { background: #263050; }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.pri { background: var(--mars); border-color: var(--mars); color: #1a0d06; font-weight: 700; }
+.btn.pri:hover:not(:disabled) { background: #ff8a56; }
+.btn.sm { padding: 5px 10px; font-size: 13px; }
+.res { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
+.chip { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px 9px; min-width: 0; position: relative; overflow: hidden; }
+.chip .k { display: flex; justify-content: space-between; gap: 4px; font-size: 12px; color: var(--muted); }
+.chip .k b { font: 700 12px var(--disp); color: var(--c); letter-spacing: .04em; }
+.chip .v { font: 700 22px/1.2 var(--disp); font-variant-numeric: tabular-nums; }
+.chip .d { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chip .d.up { color: var(--ok); } .chip .d.dn { color: var(--bad); }
+.chip .m { height: 3px; background: var(--panel2); border-radius: 9px; margin-top: 5px; overflow: hidden; }
+.chip .m i { display: block; height: 100%; background: var(--c); transition: width .3s; }
+.chip.warn { border-color: var(--warn); } .chip.crit { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad) inset; }
+.main { display: grid; grid-template-columns: minmax(0, 1fr) 372px; gap: 12px; align-items: start; }
+.col { display: grid; gap: 10px; min-width: 0; }
+.mapwrap { position: relative; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; background: #000; }
+#map { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; cursor: crosshair; touch-action: manipulation; }
+.banner { position: absolute; left: 10px; top: 10px; display: flex; gap: 6px; flex-wrap: wrap; pointer-events: none; }
+.tag { background: rgba(12,14,21,.82); border: 1px solid var(--warn); color: var(--warn); border-radius: 99px; padding: 3px 10px; font: 600 12px var(--disp); }
+.tag.bad { border-color: var(--bad); color: var(--bad); }
+.toast { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); background: rgba(12,14,21,.92); border: 1px solid var(--line); border-radius: 10px; padding: 6px 14px; font-weight: 500; opacity: 0; transition: opacity .25s; pointer-events: none; white-space: nowrap; }
+.toast.on { opacity: 1; }
+.hint { min-height: 22px; color: var(--muted); font-size: 13px; padding: 0 2px; }
+.insp { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px; }
+.ap { display: flex; gap: 5px; align-items: center; margin-right: 4px; font: 600 12px var(--disp); color: var(--muted); }
+.ap i { width: 12px; height: 12px; border-radius: 50%; background: var(--mars); box-shadow: 0 0 8px rgba(238,122,69,.6); } .ap i.u { background: var(--panel2); box-shadow: none; }
+.actions .sp { flex: 1; }
+.fact { background: linear-gradient(135deg, #1a2030, #151925); border: 1px solid var(--line); border-left: 3px solid var(--sci); border-radius: 12px; padding: 10px 14px; }
+.fact b { display: block; font: 600 11px var(--disp); letter-spacing: .14em; color: var(--sci); text-transform: uppercase; }
+.fact p { margin: 2px 0 0; color: var(--text); }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; min-width: 0; }
+.card h2 { margin: 0 0 6px; font: 700 13px var(--disp); letter-spacing: .12em; text-transform: uppercase; color: var(--muted); }
+.ms { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.ms li { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--muted); }
+.ms li::before { content: ''; flex: none; width: 14px; height: 14px; border-radius: 4px; border: 1.5px solid var(--line); }
+.ms li.on { color: var(--text); } .ms li.on::before { background: var(--ok); border-color: var(--ok); }
+.tabs { display: flex; gap: 4px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 4px; }
+.tabs button { flex: 1; border: 0; background: transparent; border-radius: 9px; padding: 7px 4px; color: var(--muted); font-weight: 500; }
+.tabs button[aria-selected="true"] { background: var(--panel2); color: var(--text); box-shadow: 0 0 0 1px var(--line) inset; }
+.list { display: grid; gap: 8px; max-height: 560px; overflow-y: auto; padding-right: 2px; }
+.item { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px; text-align: left; width: 100%; }
+.item.sel { border-color: var(--mars); background: #231a1a; } .item.off { opacity: .55; }
+.item .nm { display: flex; justify-content: space-between; gap: 8px; font-weight: 700; }
+.item .ds { font-size: 12.5px; color: var(--muted); }
+.cost { font: 600 12px var(--disp); color: var(--mat); white-space: nowrap; } .cost.no { color: var(--bad); } .cost.ok { color: var(--ok); }
+.crew { display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: center; }
+.av { width: 30px; height: 30px; border-radius: 50%; background: var(--panel2); display: grid; place-items: center; font-weight: 700; border: 1px solid var(--line); }
+.crew.dead { opacity: .4; } .hp { height: 5px; background: var(--panel2); border-radius: 9px; overflow: hidden; margin-top: 3px; } .hp i { display: block; height: 100%; background: var(--ok); }
+.log { display: grid; gap: 6px; max-height: 560px; overflow-y: auto; }
+.log div { border-left: 3px solid var(--line); padding: 2px 8px; font-size: 13px; } .log .good { border-color: var(--ok); } .log .warn { border-color: var(--warn); } .log .bad { border-color: var(--bad); }
+.log em { font: 600 11px var(--disp); color: var(--muted); font-style: normal; margin-right: 6px; }
+#modal { position: fixed; inset: 0; z-index: 50; background: rgba(5,6,10,.76); display: grid; place-items: center; padding: 16px; overflow-y: auto; }
+.dlg { width: min(520px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 20px; box-shadow: 0 24px 80px rgba(0,0,0,.6); }
+.dlg h2 { margin: 0 0 6px; font: 700 22px var(--disp); } .dlg p { margin: 0 0 10px; color: var(--muted); }
+.dlg .big { font: 700 56px/1 var(--disp); color: var(--mars); } .dlg ul { margin: 0 0 12px; padding-left: 18px; color: var(--muted); } .dlg li { margin: 3px 0; }
+.choice { display: block; width: 100%; text-align: left; margin-top: 8px; padding: 10px 12px; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; }
+.choice:hover:not(:disabled) { border-color: var(--mars); } .choice small { display: block; color: var(--muted); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+@media (max-width: 900px) {
+  .main { grid-template-columns: minmax(0, 1fr); } .res { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .actions { position: sticky; bottom: 0; z-index: 5; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); box-shadow: 0 -10px 24px rgba(0,0,0,.5); }
+  .list, .log { max-height: none; }
+}
+@media (max-width: 700px) { .brand { margin-right: auto; } .solbox { order: 3; flex-basis: 100%; } .chip .d { white-space: normal; line-height: 1.3; } }
+@media (max-width: 520px) { .res { grid-template-columns: repeat(3, minmax(0, 1fr)); } .chip .v { font-size: 19px; } .brand h1 { font-size: 17px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+<div class="app">
+  <header class="top">
+    <div class="brand"><small>Red Dawn Base</small><h1>화성 거주 프로젝트</h1></div>
+    <div class="solbox"><div class="solnum" id="solNum">SOL 1 <span>/ 60</span></div><div class="bar" aria-hidden="true"><i id="solBar"></i></div></div>
+    <button class="btn sm" id="btnHelp" type="button">게임 방법</button>
+    <button class="btn sm" id="btnRestart" type="button">다시 시작</button>
+  </header>
+
+  <section class="res" id="res" aria-label="자원 현황"></section>
+
+  <div class="main">
+    <div class="col">
+      <div class="mapwrap">
+        <canvas id="map" aria-label="화성 기지 지도. 건물을 선택한 뒤 칸을 눌러 건설합니다."></canvas>
+        <div class="banner" id="banner"></div>
+        <div class="toast" id="toast" role="status"></div>
+      </div>
+      <div class="hint" id="hint"></div>
+      <div class="insp" id="insp" hidden></div>
+      <div class="actions">
+        <div class="ap" id="ap" aria-label="행동력"></div>
+        <button class="btn sm" id="actDig" type="button">레골리스 채굴</button>
+        <button class="btn sm" id="actAnalyze" type="button">샘플 분석</button>
+        <button class="btn sm" id="actRepair" type="button">장비 정비</button>
+        <span class="sp"></span>
+        <button class="btn" id="btnNext5" type="button" title="이벤트가 생기면 멈춥니다">5솔 진행</button>
+        <button class="btn pri" id="btnNext" type="button">다음 솔 ▶</button>
+      </div>
+      <div class="fact" id="fact"></div>
+    </div>
+    <div class="col">
+      <div class="card"><h2>미션 목표</h2><ul class="ms" id="ms"></ul></div>
+      <div class="tabs" role="tablist" id="tabs">
+        <button role="tab" data-tab="build" type="button">건설</button>
+        <button role="tab" data-tab="tech" type="button">연구</button>
+        <button role="tab" data-tab="crew" type="button">대원</button>
+        <button role="tab" data-tab="log" type="button">기록</button>
+      </div>
+      <div id="panel" role="tabpanel"></div>
+    </div>
+  </div>
+</div>
+<div id="modal" hidden><div class="dlg" id="dlg" role="dialog" aria-modal="true"></div></div>
+<script>
+'use strict';
+/* ===== 데이터: 맵 / 건물 / 연구 / 과학 노트 ===== */
+const GRID_W = 9, GRID_H = 6, WIN_SOL = 60;
+// . 평지  # 바위·분화구(건설 불가)  i 얼음 매장지  L 용암동굴 입구
+const MAP_ROWS = [
+  '..#....i.',
+  '....#....',
+  'i......#.',
+  '.........',
+  '.#......L',
+  '...i.#...'
+];
+const RES_KEYS = ['o2', 'water', 'food', 'materials', 'science'];
+
+const BUILDINGS = {
+  lander:   { name: '착륙선 거점', cost: 0, build: 0, power: -3, tier: 1, beds: 6, fixed: true,
+    desc: '대원 6명이 지내는 첫 거점. 철거할 수 없습니다.' },
+  habitat:  { name: '거주 모듈', cost: 30, build: 1, power: -2, tier: 1, beds: 4,
+    desc: '침실 +4. 보급선으로 오는 새 대원이 지낼 곳.',
+    sci: '화성 기지는 팽창식·모듈식 주거를 유력하게 검토합니다. 지구에서 가져오는 질량을 줄여야 하기 때문입니다.' },
+  solar:    { name: '태양광 패널', cost: 20, build: 1, power: 6,
+    desc: '전력 +6. 먼지 폭풍이 오면 발전량이 크게 떨어집니다.',
+    sci: '화성의 태양 에너지는 지구의 약 43%입니다. 먼지가 쌓이면 더 줄어듭니다.' },
+  reactor:  { name: '소형 원자로', cost: 90, build: 2, power: 16, tech: 'kilopower',
+    desc: '전력 +16. 날씨와 상관없이 일정하게 발전합니다.',
+    sci: 'NASA의 킬로파워 계획은 1~10kW급 소형 핵분열 원자로로, 2018년 KRUSTY 시험을 마쳤습니다.' },
+  moxie:    { name: 'MOXIE 산소 생성기', cost: 35, build: 1, power: -4, tier: 1, out: { o2: 8 },
+    desc: '전력 −4, 산소 +8. 화성 대기의 CO₂에서 산소를 만듭니다.',
+    sci: '화성 대기는 95%가 CO₂입니다. 퍼서비어런스의 MOXIE는 2021~2023년에 총 122g의 산소를 만들었습니다.' },
+  ice:      { name: '얼음 채굴기', cost: 40, build: 1, power: -5, tier: 1, out: { water: 20 }, terrain: 'i',
+    desc: '전력 −5, 물 +20. 얼음 매장지에만 지을 수 있습니다.',
+    sci: '화성 중위도 지하에는 얼음이 얕게 묻힌 곳이 많습니다. 물은 마시는 물이자 산소와 연료의 원료입니다.' },
+  greenhouse: { name: '수경재배 온실', cost: 45, build: 2, power: -4, tier: 1, out: { food: 9, o2: 1 }, use: { water: 4 }, tech: 'perchlorate',
+    desc: '전력 −4, 물 −4, 식량 +9. 연구가 필요합니다.',
+    sci: '화성 토양에는 독성 과염소산염이 약 0.5% 들어 있어 씻어내야 작물을 키울 수 있습니다.' },
+  lab:      { name: '연구실', cost: 40, build: 1, power: -3, tier: 2, out: { science: 3 },
+    desc: '전력 −3, 과학 +3. 정전 시 먼저 멈춥니다.',
+    sci: '화성의 하루(1솔)는 24시간 39분 35초입니다. 지구보다 약 40분 깁니다.' },
+  printer:  { name: '레골리스 3D 프린터', cost: 50, build: 2, power: -5, tier: 2, out: { materials: 8 },
+    desc: '전력 −5, 자재 +8. 현지 흙으로 건축 자재를 찍어냅니다.',
+    sci: '지구에서 모든 것을 싣고 갈 수 없으니 현지 자원 활용(ISRU)이 핵심입니다. 화성 흙을 소결해 벽돌을 만드는 연구가 진행 중입니다.' },
+  shelter:  { name: '방사선 대피소', cost: 35, build: 1, power: 0, shelter: 6,
+    desc: '태양 입자 폭풍 때 대원 6명을 지킵니다. 전력 불필요.',
+    sci: '화성 표면 방사선은 하루 약 0.6mSv(큐리오시티 측정)로 지구 평균 자연방사선보다 훨씬 높습니다.' },
+  lava:     { name: '용암동굴 거점', cost: 70, build: 2, power: -2, tier: 1, beds: 8, shelter: 8, terrain: 'L', tech: 'lavatube',
+    desc: '침실 +8, 대피소 8명. 용암동굴 입구에만 지을 수 있습니다.',
+    sci: '화성에는 용암동굴이 있을 것으로 추정되며, 천연 방사선 대피소 후보로 연구됩니다.' }
+};
+const BUILD_ORDER = ['solar', 'moxie', 'ice', 'greenhouse', 'lab', 'printer', 'habitat', 'shelter', 'reactor', 'lava'];
+
+const TECHS = {
+  perchlorate: { name: '토양 퍼클로레이트 세척', cost: 8, req: [], desc: '수경재배 온실 해금',
+    sci: '2008년 피닉스 착륙선이 화성 토양에서 과염소산염을 발견했습니다.' },
+  solar2:   { name: '고효율 태양전지', cost: 12, req: [], desc: '태양광 +25%, 먼지 폭풍 피해 감소',
+    sci: '다접합 태양전지는 약한 화성 햇빛에서도 효율을 높입니다.' },
+  recycle:  { name: '폐수 재활용 장치', cost: 14, req: [], desc: '물 소비 −35%',
+    sci: '국제우주정거장은 땀과 소변까지 재활용해 물의 90% 이상을 되살립니다.' },
+  isru:     { name: '레골리스 소결 가공', cost: 16, req: [], desc: '건설비 −20%, 프린터 자재 +4',
+    sci: '화성 토양 모사토를 가열해 단단한 벽돌로 만드는 실험이 지구에서 진행되었습니다.' },
+  hydro:    { name: 'LED 수경재배', cost: 18, req: ['perchlorate'], desc: '온실 식량 +40%',
+    sci: '식물은 붉은빛과 푸른빛을 주로 쓰기 때문에 맞춤 LED로 전력을 아낄 수 있습니다.' },
+  shield:   { name: '레골리스 차폐 설계', cost: 14, req: [], desc: '대피소 수용 +50%, 방사선 피해 −25%',
+    sci: '흙과 얼음은 방사선을 막는 데 효과적인 차폐재입니다.' },
+  kilopower:{ name: '소형 핵분열 발전', cost: 24, req: ['solar2'], desc: '원자로 해금',
+    sci: '킬로파워는 먼지 폭풍이 길어져도 끊기지 않는 전력원으로 주목받습니다.' },
+  lavatube: { name: '용암동굴 개척', cost: 22, req: ['shield'], desc: '용암동굴 거점 해금',
+    sci: '동굴은 방사선과 큰 온도 변화를 동시에 막아 줄 수 있는 후보지입니다.' }
+};
+const TECH_ORDER = Object.keys(TECHS);
+
+const FACTS = [
+  { tag: 'day', t: '화성의 하루, 솔', x: '1솔은 24시간 39분 35초입니다. 화성 탐사팀은 실제로 화성 시간에 맞춰 근무표를 짭니다.' },
+  { tag: 'gravity', t: '낮은 중력', x: '화성 중력은 지구의 약 38%입니다. 오래 지내면 근육과 뼈가 약해져 운동이 필수입니다.' },
+  { tag: 'air', t: '희박한 대기', x: '화성 대기압은 지구의 약 0.6%입니다. 그래서 우주복이나 가압 거주지 없이는 살 수 없습니다.' },
+  { tag: 'cold', t: '추운 행성', x: '화성의 평균 기온은 영하 60도 안팎입니다. 거주지는 열을 지키는 단열이 중요합니다.' },
+  { tag: 'comm', t: '통신 지연', x: '지구와 화성 사이 신호는 편도 약 3~22분이 걸립니다. 기지는 스스로 판단해야 합니다.' },
+  { tag: 'window', t: '발사 창', x: '지구에서 화성으로 가는 최적의 시기는 약 26개월마다 찾아옵니다. 보급선은 그 일정에 묶입니다.' },
+  { tag: 'storm', t: '먼지 폭풍', x: '화성 먼지 폭풍은 대기가 희박해 사람을 날릴 만큼 세지 않습니다. 진짜 문제는 햇빛을 가려 태양광 발전이 줄어드는 것입니다. 2018년에는 오퍼튜니티 로버가 이 때문에 교신이 끊겼습니다.' },
+  { tag: 'flare', t: '태양 입자 폭풍', x: '화성은 지구 같은 강한 자기장이 없어 태양 입자 폭풍의 방사선을 그대로 맞습니다.' },
+  { tag: 'conj', t: '태양합', x: '약 26개월마다 화성이 태양 뒤로 숨어 2주쯤 통신이 어려워집니다. 이 시기에는 명령을 보내지 않습니다.' },
+  { tag: 'o2', t: '산소 만들기', x: '화성 대기에는 산소가 거의 없지만 CO₂가 풍부합니다. 전기분해로 CO₂에서 산소를 얻습니다.' },
+  { tag: 'water', t: '물이 곧 생명', x: '화성 지하의 얼음은 마실 물, 산소, 로켓 연료까지 만들 수 있는 핵심 자원입니다.' },
+  { tag: 'food', t: '화성에서 농사', x: '지구에서는 화성 모사토로 작물을 키우는 실험이 있었습니다. 현실에서는 세척과 비료 보충이 필요합니다.' },
+  { tag: 'lake', t: '고대 호수', x: '퍼서비어런스가 내린 예제로 분화구는 과거에 호수였던 곳으로, 삼각주 퇴적층이 남아 있습니다.' }
+];
+const CREW_NAMES = [
+  ['김하준', '사령관'], ['한서연', '식물학자'], ['이도윤', '엔지니어'], ['박지우', '지질학자'],
+  ['최민준', '의무관'], ['정하은', '파일럿'], ['윤서아', '생화학자'], ['장민서', '통신 전문가'],
+  ['오지호', '로버 운용'], ['신유나', '천체물리학자'], ['임도현', '건축가'], ['송예린', '심리학자'],
+  ['홍지안', '물리학자'], ['문태오', '정비사'], ['배수아', '데이터 분석가'], ['류시우', '용접공'],
+  ['권다은', '영양사'], ['서준호', '전기 기술자']
+];
+'use strict';
+/* ===== 로직: DOM 없이 동작 (봇 테스트 가능) ===== */
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+const MS_LIST = [
+  { id: 'survive10', name: '10솔 생존' },
+  { id: 'food', name: '식량 자급 (순생산 0 이상)' },
+  { id: 'research5', name: '연구 5개 완료' },
+  { id: 'pop10', name: '인구 10명 달성' },
+  { id: 'selfsuff', name: '자급자족 5솔 연속 (산소·물·식량·전력)' }
+];
+
+function newGame(seed) {
+  const rng = mulberry32(seed);
+  const ri = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const s = {
+    seed, rng, ri, sol: 1, over: null, res: { o2: 70, water: 100, food: 130, materials: 100, science: 0 },
+    sciTotal: 0, crew: [], buildings: [], techs: {}, mods: [], log: [], queue: [], ap: 2, apMax: 2,
+    ms: {}, stable: 0, lastMinor: 0, usedFacts: [], fact: null, nextName: 0, deaths: 0, waiting: 0,
+    ships: [16, 32, 48], sched: { storm: [ri(13, 17), ri(40, 46)], flare: [ri(24, 28), ri(52, 55)], conj: ri(34, 36) }
+  };
+  for (let i = 0; i < 6; i++) addCrew(s);
+  const add = (type, x, y) => s.buildings.push({ id: s.buildings.length + 1, type, x, y, left: 0, broken: false });
+  add('lander', 4, 3); add('solar', 3, 4); add('solar', 5, 4); add('moxie', 3, 2); add('ice', 0, 2);
+  addLog(s, 'info', '기지 가동을 시작합니다. 먼저 연구실을 지어 온실 기술을 연구하세요.');
+  return s;
+}
+function addCrew(s) {
+  const [name, role] = CREW_NAMES[s.nextName++ % CREW_NAMES.length];
+  s.crew.push({ name, role, hp: 100, alive: true });
+}
+function addLog(s, type, msg) { s.logN = (s.logN || 0) + 1; s.log.unshift({ sol: s.sol, type, msg }); if (s.log.length > 80) s.log.pop(); }
+const has = (s, t) => !!s.techs[t];
+const alive = s => s.crew.filter(c => c.alive);
+const done = s => s.buildings.filter(b => b.left <= 0);
+const tileAt = (x, y) => (x < 0 || y < 0 || x >= GRID_W || y >= GRID_H) ? '#' : MAP_ROWS[y][x];
+const bAt = (s, x, y) => s.buildings.find(b => b.x === x && b.y === y);
+const costOf = (s, t) => Math.ceil(BUILDINGS[t].cost * (has(s, 'isru') ? 0.8 : 1));
+const beds = s => done(s).reduce((n, b) => n + (BUILDINGS[b.type].beds || 0), 0);
+
+function canBuild(s, t, x, y) {
+  const d = BUILDINGS[t];
+  if (d.tech && !has(s, d.tech)) return { ok: false, why: '연구가 필요합니다' };
+  const tile = tileAt(x, y);
+  if (tile === '#') return { ok: false, why: '바위와 분화구에는 지을 수 없습니다' };
+  if (bAt(s, x, y)) return { ok: false, why: '이미 건물이 있습니다' };
+  if ((d.terrain || '.') !== tile) return { ok: false, why: d.terrain === 'i' ? '얼음 매장지에만 지을 수 있습니다' : d.terrain === 'L' ? '용암동굴 입구에만 지을 수 있습니다' : '얼음·동굴 터에는 지을 수 없습니다' };
+  if (s.res.materials < costOf(s, t)) return { ok: false, why: '자재가 부족합니다' };
+  return { ok: true };
+}
+function place(s, t, x, y) {
+  const c = canBuild(s, t, x, y); if (!c.ok) return c;
+  s.res.materials -= costOf(s, t);
+  s.buildings.push({ id: Date.now() + s.buildings.length, type: t, x, y, left: BUILDINGS[t].build, broken: false });
+  addLog(s, 'info', BUILDINGS[t].name + ' 건설을 시작했습니다.');
+  return { ok: true };
+}
+function demolish(s, b) {
+  if (BUILDINGS[b.type].fixed) return;
+  s.buildings = s.buildings.filter(o => o !== b);
+  s.res.materials += Math.floor(BUILDINGS[b.type].cost / 2);
+  addLog(s, 'info', BUILDINGS[b.type].name + '을(를) 철거했습니다.');
+}
+function canResearch(s, id) {
+  const t = TECHS[id];
+  if (has(s, id)) return { ok: false, why: '완료' };
+  if (t.req.some(r => !has(s, r))) return { ok: false, why: '선행 연구 필요' };
+  if (s.res.science < t.cost) return { ok: false, why: '과학 포인트 부족' };
+  return { ok: true };
+}
+function research(s, id) {
+  if (!canResearch(s, id).ok) return false;
+  s.res.science -= TECHS[id].cost; s.techs[id] = true;
+  addLog(s, 'good', '연구 완료: ' + TECHS[id].name); checkMs(s); return true;
+}
+
+/* 전력·생산·소비 계산 (미리보기와 실제 진행에 공통 사용) */
+function flows(s) {
+  const solar2 = has(s, 'solar2'), storm = s.mods.find(m => m.kind === 'storm');
+  const mulSolar = (solar2 ? 1.25 : 1) * (storm ? (solar2 ? 0.5 : 0.3) : 1);
+  let prod = 0, d1 = 0, d2 = 0;
+  const work = done(s).filter(b => !b.broken);
+  for (const b of work) {
+    const d = BUILDINGS[b.type];
+    if (d.power > 0) prod += d.power * (b.type === 'solar' ? mulSolar : 1);
+    else if (d.power < 0) { if (d.tier === 2) d2 -= d.power; else d1 -= d.power; }
+  }
+  for (const m of s.mods) if (m.kind === 'extraPower') prod += m.value;
+  const r1 = d1 > 0 ? Math.min(1, prod / d1) : 1;
+  let r2 = d2 > 0 ? Math.min(1, Math.max(0, prod - d1) / d2) : 1;
+  if (s.mods.some(m => m.kind === 'evac')) r2 = 0;
+  const make = { o2: 0, water: 0, food: 0, materials: 0, science: s.mods.some(m => m.kind === 'conj') ? 0 : 1 };
+  const use = { o2: 0, water: 0, food: 0 };
+  for (const b of work) {
+    const d = BUILDINGS[b.type], eff = d.tier === 2 ? r2 : r1;
+    if (d.out) for (const k in d.out) {
+      let v = d.out[k];
+      if (b.type === 'greenhouse' && k === 'food') v *= (has(s, 'hydro') ? 1.4 : 1) * (s.mods.some(m => m.kind === 'blight') ? 0.5 : 1);
+      if (b.type === 'printer' && has(s, 'isru')) v += 4;
+      make[k] += v * eff;
+    }
+    if (d.use) for (const k in d.use) use[k] += d.use[k] * eff;
+  }
+  const n = alive(s).length;
+  use.o2 += n; use.food += n; use.water += n * 3.5 * (has(s, 'recycle') ? 0.65 : 1);
+  const net = {}; for (const k of ['o2', 'water', 'food']) net[k] = make[k] - use[k];
+  net.materials = make.materials; net.science = make.science;
+  return { prod, d1, d2, r1, r2, make, use, net };
+}
+
+function hurt(s, dmg, cause) {
+  for (const c of alive(s)) {
+    c.hp -= dmg;
+    if (c.hp <= 0) { c.alive = false; c.hp = 0; s.deaths++; addLog(s, 'bad', `${c.role} ${c.name} 대원이 ${cause}(으)로 숨졌습니다.`); }
+  }
+}
+function advanceSol(s) {
+  if (s.over || s.queue.length) return;
+  const f = flows(s), short = {};
+  for (const k of ['o2', 'water', 'food']) {
+    s.res[k] += f.net[k];
+    if (s.res[k] < 0) { s.res[k] = 0; short[k] = true; }
+  }
+  s.res.materials += f.make.materials; s.res.science += f.make.science; s.sciTotal += f.make.science;
+  if (short.o2) addLog(s, 'bad', '산소가 바닥났습니다! 대원들이 위험합니다.');
+  if (short.water) addLog(s, 'bad', '물이 바닥났습니다.');
+  if (short.food) addLog(s, 'bad', '식량이 바닥났습니다.');
+  const dmg = (short.o2 ? 40 : 0) + (short.water ? 18 : 0) + (short.food ? 10 : 0);
+  if (dmg) hurt(s, dmg, short.o2 ? '산소 부족' : short.water ? '탈수' : '영양실조');
+  else for (const c of alive(s)) c.hp = Math.min(100, c.hp + 6);
+  if (f.r1 < 1) addLog(s, 'warn', `전력 부족: 생명유지 가동률 ${Math.round(f.r1 * 100)}%`);
+  else if (f.r2 < 1 && f.d2 > 0 && !s.mods.some(m => m.kind === 'evac')) addLog(s, 'warn', `전력 부족: 연구·생산 가동률 ${Math.round(f.r2 * 100)}%`);
+  const selfOk = f.net.o2 >= 0 && f.net.water >= 0 && f.net.food >= 0 && f.r1 >= 1 && f.r2 >= 1;
+  s.stable = selfOk ? s.stable + 1 : 0;
+  for (const b of s.buildings) if (b.left > 0) { b.left--; if (b.left === 0) addLog(s, 'good', BUILDINGS[b.type].name + ' 건설 완료!'); }
+  s.mods.forEach(m => m.left--); const ended = s.mods.filter(m => m.left <= 0 && m.kind === 'storm');
+  s.mods = s.mods.filter(m => m.left > 0);
+  if (ended.length) addLog(s, 'good', '먼지 폭풍이 지나갔습니다. 태양광 발전이 회복됩니다.');
+  s.sol++;
+  if (alive(s).length === 0) { s.over = 'lose'; return; }
+  if (s.sol > WIN_SOL) { s.over = 'win'; checkMs(s); return; }
+  s.apMax = Math.max(1, Math.floor(alive(s).length / 3)); s.ap = s.apMax;
+  arrivals(s); rollEvents(s); checkMs(s);
+  if (!s.queue.length && s.sol % 4 === 0) pickFact(s);
+}
+function arrivals(s) {
+  if (s.ships.includes(s.sol)) {
+    const free = beds(s) - alive(s).length, n = Math.max(0, Math.min(4, free));
+    for (let i = 0; i < n; i++) addCrew(s);
+    s.res.materials += 40; s.res.food += 24;
+    addLog(s, 'good', `지구 보급선 도착: 자재 +40, 식량 +24, 신규 대원 ${n}명.` + (n < 4 ? ` 침실이 부족해 ${4 - n}명은 궤도에 대기합니다.` : ''));
+    pickFact(s, 'window');
+  }
+}
+function pickFact(s, tag) {
+  let pool = FACTS.filter(f => (tag ? f.tag === tag : true) && !s.usedFacts.includes(f.t));
+  if (!pool.length) pool = FACTS.filter(f => tag ? f.tag === tag : true);
+  s.fact = pool[Math.floor(s.rng() * pool.length)]; s.usedFacts.push(s.fact.t);
+}
+function shelterCover(s) {
+  const cap = done(s).reduce((n, b) => n + (BUILDINGS[b.type].shelter || 0), 0) * (has(s, 'shield') ? 1.5 : 1);
+  const n = alive(s).length; return n ? Math.min(1, cap / n) : 1;
+}
+function rollEvents(s) {
+  const ev = [], sc = s.sched;
+  if (sc.storm.includes(s.sol)) ev.push(stormEvent(s, s.sol === sc.storm[0] ? s.ri(5, 7) : s.ri(8, 11)));
+  if (sc.flare.includes(s.sol)) ev.push(flareEvent(s));
+  if (s.sol === sc.conj) {
+    s.mods.push({ kind: 'conj', left: 3 }); addLog(s, 'warn', '태양합: 3솔간 지구와 통신이 끊겨 기본 과학 수입이 0이 됩니다.'); pickFact(s, 'conj');
+  }
+  if (!ev.length && s.sol >= 4 && s.sol - s.lastMinor >= 4 && s.rng() < 0.26) {
+    const opts = ['fail', 'leak', 'find'];
+    if (done(s).some(b => b.type === 'greenhouse') && !s.mods.some(m => m.kind === 'blight')) opts.push('blight');
+    const k = opts[Math.floor(s.rng() * opts.length)]; s.lastMinor = s.sol;
+    const e = k === 'fail' ? failEvent(s) : k === 'leak' ? leakEvent(s) : k === 'blight' ? blightEvent(s) : null;
+    if (e) ev.push(e); else { s.res.science += 6; s.sciTotal += 6; addLog(s, 'good', '탐사 로버가 점토 광물이 풍부한 고대 호수 퇴적층을 발견했습니다. 과학 +6'); pickFact(s, 'lake'); }
+  }
+  s.queue.push(...ev);
+}
+const costTxt = c => c ? '자재 ' + c.materials : '';
+function stormEvent(s, d) {
+  s.mods.push({ kind: 'storm', left: d }); pickFact(s, 'storm');
+  return { id: 'storm', title: '먼지 폭풍 접근', text: `거대한 먼지 폭풍이 기지를 덮칩니다. 약 ${d}솔 동안 태양광 발전이 크게 줄어듭니다.`,
+    choices: [
+      { label: '그대로 버틴다', hint: '비용 없음. 전력이 모자라면 연구·생산이 먼저 멈춥니다.', run() { addLog(s, 'warn', '먼지 폭풍 시작. 지속 약 ' + d + '솔'); } },
+      { label: '비상 연료전지 가동', cost: { materials: 25 }, hint: `자재 25. 폭풍 동안 전력 +8.`, run() { s.mods.push({ kind: 'extraPower', value: 8, left: d }); addLog(s, 'warn', '먼지 폭풍 시작. 비상 연료전지를 가동했습니다.'); } }
+    ] };
+}
+function flareEvent(s) {
+  const cover = shelterCover(s), base = 70 * (has(s, 'shield') ? 0.75 : 1), ev = Math.round(base * (1 - 0.9 * cover)), co = Math.round(base);
+  pickFact(s, 'flare');
+  return { id: 'flare', title: '태양 입자 폭풍 경보', text: '강한 태양 플레어가 감지되었습니다. 몇 시간 안에 고에너지 입자가 도달합니다.',
+    choices: [
+      { label: '전원 대피소로 대피', hint: `예상 피해: 대원 건강 −${ev} (대피소 수용률 ${Math.round(cover * 100)}%). 이번 솔 연구·생산 중단.`, run() { s.mods.push({ kind: 'evac', left: 1 }); hurt(s, ev, '방사선 피폭'); addLog(s, 'warn', `대피 완료. 대원 건강 −${ev}`); } },
+      { label: '작업을 계속한다', hint: `예상 피해: 대원 건강 −${co}. 생산은 유지됩니다.`, run() { hurt(s, co, '방사선 피폭'); addLog(s, 'bad', `방사선 피폭. 대원 건강 −${co}`); } }
+    ] };
+}
+function failEvent(s) {
+  const c = done(s).filter(b => !b.broken && !['lander', 'shelter', 'solar'].includes(b.type));
+  if (!c.length) return null;
+  const b = c[Math.floor(s.rng() * c.length)], nm = BUILDINGS[b.type].name;
+  return { id: 'fail', title: '장비 고장', text: `${nm}이(가) 멈췄습니다. 수리 전까지 가동되지 않습니다.`, targetId: b.id,
+    choices: [
+      { label: '즉시 수리', cost: { materials: 10 }, hint: '자재 10. 바로 복구됩니다.', run() { addLog(s, 'info', nm + ' 수리 완료.'); } },
+      { label: '대원이 정비하도록 맡긴다', hint: '자재는 안 들지만 행동력 1이 필요합니다. 그동안 가동 중단.', run() { b.broken = true; addLog(s, 'warn', nm + ' 고장. 정비가 필요합니다.'); } }
+    ] };
+}
+function leakEvent(s) {
+  return { id: 'leak', title: '기밀 누출', text: '거주 모듈 이음새에서 공기가 새고 있습니다.',
+    choices: [
+      { label: '즉시 패치', cost: { materials: 8 }, hint: '자재 8. 산소 −2.', run() { s.res.o2 = Math.max(0, s.res.o2 - 2); addLog(s, 'info', '누출을 막았습니다. 산소 −2'); } },
+      { label: '무시한다', hint: '산소 −15.', run() { s.res.o2 = Math.max(0, s.res.o2 - 15); addLog(s, 'bad', '공기가 샜습니다. 산소 −15'); } }
+    ] };
+}
+function blightEvent(s) {
+  return { id: 'blight', title: '온실 곰팡이 오염', text: '수경재배 온실에서 곰팡이가 번지고 있습니다.',
+    choices: [
+      { label: '살균 처리', cost: { materials: 12 }, hint: '자재 12. 피해 없음.', run() { addLog(s, 'info', '살균을 마쳤습니다.'); } },
+      { label: '그대로 둔다', hint: '4솔간 온실 식량 생산 −50%.', run() { s.mods.push({ kind: 'blight', left: 4 }); addLog(s, 'warn', '곰팡이로 식량 생산이 줄어듭니다.'); } }
+    ] };
+}
+function canAfford(s, c) { return !c || s.res.materials >= c.materials; }
+function resolveEvent(s, i) {
+  const e = s.queue[0], ch = e && e.choices[i];
+  if (!ch || !canAfford(s, ch.cost)) return false;
+  if (ch.cost) s.res.materials -= ch.cost.materials;
+  ch.run(); s.queue.shift();
+  if (s.crew.every(c => !c.alive)) s.over = 'lose';
+  return true;
+}
+function act(s, kind) {
+  if (s.ap < 1 || s.over) return null;
+  if (kind === 'dig') { const v = 6 + (has(s, 'isru') ? 3 : 0); s.res.materials += v; s.ap--; return `레골리스 채굴: 자재 +${v}`; }
+  if (kind === 'analyze') { s.res.science += 3; s.sciTotal += 3; s.ap--; return '샘플 분석: 과학 +3'; }
+  if (kind === 'repair') { const b = s.buildings.find(x => x.broken); if (!b) return null; b.broken = false; s.ap--; return BUILDINGS[b.type].name + ' 수리 완료'; }
+  return null;
+}
+function checkMs(s) {
+  const f = flows(s), set = id => { if (!s.ms[id]) { s.ms[id] = true; addLog(s, 'good', '목표 달성: ' + MS_LIST.find(m => m.id === id).name); } };
+  if (s.sol >= 10) set('survive10');
+  if (f.net.food >= 0 && s.buildings.some(b => b.type === 'greenhouse' && b.left <= 0)) set('food');
+  if (Object.keys(s.techs).length >= 5) set('research5');
+  if (alive(s).length >= 10) set('pop10');
+  if (s.stable >= 5) set('selfsuff');
+}
+function score(s) {
+  const n = alive(s).length, m = Object.keys(s.ms).length;
+  const total = n * 40 + m * 80 + Math.floor(s.sciTotal / 4) + (s.over === 'win' ? 100 : 0);
+  const grade = s.over !== 'win' ? 'F' : total >= 1350 ? 'S' : total >= 1050 ? 'A' : total >= 780 ? 'B' : 'C';
+  return { total, grade, n, m };
+}
+'use strict';
+/* ===== 렌더링 A: 지형 배경 ===== */
+const TS = 72, CW = GRID_W * TS, CH = GRID_H * TS;
+const DPR = Math.min(2, window.devicePixelRatio || 1);
+const REDUCED = window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;
+let bgCanvas = null;
+
+function rr(g, x, y, w, h, r) {
+  g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+  g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+}
+function blob(g, cx, cy, rad, n, rnd, jit) {
+  const pts = [];
+  for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2, r = rad * (1 - jit + rnd() * jit * 2); pts.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r * 0.82]); }
+  g.beginPath();
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n], mx = (p[0] + q[0]) / 2, my = (p[1] + q[1]) / 2;
+    if (i === 0) g.moveTo(mx, my); else g.quadraticCurveTo(p[0], p[1], mx, my);
+  }
+  const p0 = pts[0], q0 = pts[1]; g.quadraticCurveTo(p0[0], p0[1], (p0[0] + q0[0]) / 2, (p0[1] + q0[1]) / 2); g.closePath();
+}
+function crater(g, cx, cy) {
+  g.fillStyle = 'rgba(40,12,6,.22)'; g.beginPath(); g.ellipse(cx + 3, cy + 5, 30, 23, 0, 0, 7); g.fill();
+  const gr = g.createLinearGradient(cx - 20, cy - 20, cx + 20, cy + 20); gr.addColorStop(0, '#5a2615'); gr.addColorStop(1, '#8c4429');
+  g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy, 26, 20, 0, 0, 7); g.fill();
+  g.lineWidth = 5; g.strokeStyle = '#d58a58'; g.beginPath(); g.ellipse(cx, cy, 26, 20, 0, Math.PI * 0.95, Math.PI * 1.65); g.stroke();
+  g.strokeStyle = '#6d2f1b'; g.beginPath(); g.ellipse(cx, cy, 26, 20, 0, -0.1, Math.PI * 0.6); g.stroke();
+}
+function rocks(g, cx, cy, rnd) {
+  for (let i = 0; i < 5; i++) {
+    const x = cx + (rnd() - .5) * 38, y = cy + (rnd() - .5) * 30, r = 6 + rnd() * 9;
+    g.fillStyle = 'rgba(40,12,6,.3)'; blob(g, x + 3, y + 4, r, 7, rnd, .25); g.fill();
+    const gr = g.createLinearGradient(x - r, y - r, x + r, y + r); gr.addColorStop(0, '#9a5a3c'); gr.addColorStop(1, '#4e2416');
+    g.fillStyle = gr; blob(g, x, y, r, 7, rnd, .25); g.fill();
+  }
+}
+function iceBlob(g, cx, cy, rnd) {
+  g.fillStyle = 'rgba(40,12,6,.2)'; blob(g, cx + 3, cy + 4, 29, 9, rnd, .2); g.fill();
+  const gr = g.createLinearGradient(cx - 28, cy - 24, cx + 28, cy + 24); gr.addColorStop(0, '#e9f8ff'); gr.addColorStop(1, '#86bdd8');
+  g.fillStyle = gr; blob(g, cx, cy, 28, 9, rnd, .2); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,.75)'; g.lineWidth = 1.5; g.stroke();
+  g.strokeStyle = 'rgba(90,150,185,.55)'; g.lineWidth = 1;
+  for (let i = 0; i < 4; i++) { g.beginPath(); const x = cx + (rnd() - .5) * 30, y = cy + (rnd() - .5) * 20; g.moveTo(x, y); g.lineTo(x + (rnd() - .5) * 18, y + (rnd() - .5) * 14); g.stroke(); }
+}
+function lavaPit(g, cx, cy) {
+  g.fillStyle = 'rgba(40,12,6,.25)'; g.beginPath(); g.ellipse(cx + 3, cy + 5, 33, 26, 0, 0, 7); g.fill();
+  g.fillStyle = '#6a3020'; g.beginPath(); g.ellipse(cx, cy, 31, 24, 0, 0, 7); g.fill();
+  const gr = g.createRadialGradient(cx, cy, 2, cx, cy, 24); gr.addColorStop(0, '#000'); gr.addColorStop(1, '#2b130c');
+  g.fillStyle = gr; g.beginPath(); g.ellipse(cx, cy + 1, 23, 17, 0, 0, 7); g.fill();
+  g.lineWidth = 3; g.strokeStyle = '#c9814f'; g.beginPath(); g.ellipse(cx, cy, 31, 24, 0, Math.PI * 1, Math.PI * 1.6); g.stroke();
+}
+function buildBg() {
+  const c = document.createElement('canvas'); c.width = CW * DPR; c.height = CH * DPR;
+  const g = c.getContext('2d'); g.scale(DPR, DPR);
+  const r = mulberry32(7);
+  const gr = g.createLinearGradient(0, 0, CW, CH); gr.addColorStop(0, '#bb5c33'); gr.addColorStop(.55, '#a64a29'); gr.addColorStop(1, '#8a3a22');
+  g.fillStyle = gr; g.fillRect(0, 0, CW, CH);
+  for (let i = 0; i < 16; i++) {
+    const x = r() * CW, y = r() * CH, rad = 60 + r() * 90, pg = g.createRadialGradient(x, y, 0, x, y, rad);
+    const light = r() < .5; pg.addColorStop(0, light ? 'rgba(255,190,130,.09)' : 'rgba(60,20,10,.12)'); pg.addColorStop(1, 'rgba(0,0,0,0)');
+    g.fillStyle = pg; g.fillRect(x - rad, y - rad, rad * 2, rad * 2);
+  }
+  for (let i = 0; i < 2800; i++) {
+    g.fillStyle = r() < .5 ? `rgba(255,205,160,${.04 + r() * .08})` : `rgba(50,18,10,${.06 + r() * .1})`;
+    g.fillRect(r() * CW, r() * CH, 1 + r() * 2, 1 + r() * 1.5);
+  }
+  g.strokeStyle = 'rgba(255,210,170,.07)'; g.lineWidth = 1.5;
+  for (let i = 0; i < 24; i++) { const x = r() * CW, y = r() * CH; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 40, y - 8 + r() * 16, x + 90 + r() * 60, y + r() * 10 - 5); g.stroke(); }
+  for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) {
+    const ch = MAP_ROWS[y][x], cx = x * TS + TS / 2, cy = y * TS + TS / 2;
+    if (ch === '#') ((x * 7 + y * 3) % 2 === 0) ? crater(g, cx, cy) : rocks(g, cx, cy, r);
+    else if (ch === 'i') iceBlob(g, cx, cy, r);
+    else if (ch === 'L') lavaPit(g, cx, cy);
+  }
+  const v = g.createRadialGradient(CW / 2, CH / 2, CH * .35, CW / 2, CH / 2, CW * .62); v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, 'rgba(20,6,4,.4)');
+  g.fillStyle = v; g.fillRect(0, 0, CW, CH);
+  return c;
+}
+'use strict';
+/* ===== 렌더링 B: 건물 그리기 (원점 중심, 72x72 기준) ===== */
+function shadow(g, rx, ry, dx = 5, dy = 9) { g.fillStyle = 'rgba(30,10,5,.33)'; g.beginPath(); g.ellipse(dx, dy, rx, ry, 0, 0, 7); g.fill(); }
+function disc(g, x, y, r, f, s, lw) { g.beginPath(); g.arc(x, y, r, 0, 7); if (f) { g.fillStyle = f; g.fill(); } if (s) { g.strokeStyle = s; g.lineWidth = lw || 1; g.stroke(); } }
+function lin(g, x0, y0, x1, y1, a, b) { const l = g.createLinearGradient(x0, y0, x1, y1); l.addColorStop(0, a); l.addColorStop(1, b); return l; }
+const FONT = "'Chakra Petch','Noto Sans KR',sans-serif";
+
+const DRAW = {
+  lander(g, t) {
+    shadow(g, 32, 12); disc(g, 0, 0, 30, '#6d5a50', '#3b2a24', 2); disc(g, 0, 0, 25, '#4a3a33');
+    rr(g, -19, -17, 38, 32, 9); g.fillStyle = lin(g, -19, -17, 19, 15, '#f1efe9', '#b5b1a8'); g.fill(); g.strokeStyle = '#6b665e'; g.lineWidth = 1.5; g.stroke();
+    g.save(); rr(g, -19, -17, 38, 32, 9); g.clip(); g.fillStyle = '#e2663a'; g.fillRect(-19, -4, 38, 6); g.restore();
+    for (let i = -1; i <= 1; i++) { rr(g, i * 11 - 4, 6, 8, 5, 2); g.fillStyle = `rgba(255,216,138,${.75 + .25 * Math.sin(t * 2 + i)})`; g.fill(); }
+    g.strokeStyle = '#d8d4cc'; g.lineWidth = 2; g.beginPath(); g.moveTo(13, -17); g.lineTo(13, -27); g.stroke();
+    g.fillStyle = '#e8e5df'; g.beginPath(); g.ellipse(13, -28, 7, 3.5, -0.4, 0, 7); g.fill();
+  },
+  habitat(g, t) {
+    shadow(g, 26, 10); disc(g, 0, 0, 25, '#5b5048');
+    const r = g.createRadialGradient(-7, -8, 2, 0, 0, 24); r.addColorStop(0, '#faf6ee'); r.addColorStop(.6, '#cfc9bd'); r.addColorStop(1, '#8f8a80');
+    disc(g, 0, 0, 22, r, '#6c665d', 1.5); disc(g, 0, 0, 13, null, 'rgba(0,0,0,.16)', 1.5);
+    rr(g, -6, 19, 12, 9, 2); g.fillStyle = '#8a847a'; g.fill();
+    for (const [x, y] of [[-8, 1], [0, 5], [8, 1]]) disc(g, x, y, 2.2, 'rgba(255,205,120,.95)');
+  },
+  solar(g, t) {
+    shadow(g, 32, 10, 4, 10); rr(g, -30, -20, 60, 40, 3); g.fillStyle = '#9aa0a8'; g.fill();
+    for (let r = 0; r < 2; r++) for (let c = 0; c < 3; c++) {
+      const x = -27 + c * 19, y = -17 + r * 18;
+      g.fillStyle = lin(g, x, y, x + 17, y + 16, '#1d3a8f', '#3f6fe0'); g.fillRect(x, y, 17, 16);
+      g.strokeStyle = 'rgba(190,215,255,.5)'; g.lineWidth = .8; g.beginPath(); g.moveTo(x + 8.5, y); g.lineTo(x + 8.5, y + 16); g.moveTo(x, y + 8); g.lineTo(x + 17, y + 8); g.stroke();
+      g.fillStyle = `rgba(255,255,255,${.07 + .07 * Math.sin(t * 2 + x * .1 + y)})`; g.fillRect(x, y, 17, 16);
+    }
+  },
+  reactor(g, t) {
+    shadow(g, 28, 11);
+    for (let i = 0; i < 8; i++) {
+      g.save(); g.rotate(i * Math.PI / 4); g.beginPath(); g.moveTo(10, -3); g.lineTo(31, -8); g.lineTo(31, 8); g.lineTo(10, 3); g.closePath();
+      g.fillStyle = '#cfc8bd'; g.fill(); g.strokeStyle = '#7d766b'; g.lineWidth = 1; g.stroke(); g.restore();
+    }
+    disc(g, 0, 0, 14, '#3a3633', '#9a948a', 2);
+    const gl = g.createRadialGradient(0, 0, 1, 0, 0, 11); gl.addColorStop(0, `rgba(255,170,70,${.85 + .15 * Math.sin(t * 3)})`); gl.addColorStop(1, 'rgba(255,90,30,0)');
+    disc(g, 0, 0, 11, gl);
+  },
+  moxie(g, t) {
+    shadow(g, 26, 10); rr(g, -22, -15, 44, 30, 4); g.fillStyle = lin(g, -22, -15, 22, 15, '#c9ced6', '#8d949f'); g.fill(); g.strokeStyle = '#4a505a'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#1d2a3a'; g.font = `700 13px ${FONT}`; g.textAlign = 'center'; g.fillText('O₂', -6, 5);
+    disc(g, 14, -6, 4, '#4a505a'); disc(g, 14, 5, 4, '#4a505a'); disc(g, -16, -9, 2, '#4fd1a5');
+    if (!REDUCED || t === 0) for (let i = 0; i < 3; i++) {
+      const p = (t * .6 + i / 3) % 1; disc(g, 14 + Math.sin(p * 9 + i) * 3, -8 - p * 22, 2 + p, `rgba(125,211,252,${(1 - p) * .85})`);
+    }
+  },
+  ice(g, t) {
+    shadow(g, 26, 10); disc(g, 0, 0, 23, '#6f7882', '#3a4048', 2); disc(g, 0, 0, 16, '#4a525c');
+    g.save(); g.rotate(t * 2); g.strokeStyle = '#d0d6de'; g.lineWidth = 5; g.lineCap = 'round';
+    for (let i = 0; i < 2; i++) { g.rotate(Math.PI / 2); g.beginPath(); g.moveTo(-12, 0); g.lineTo(12, 0); g.stroke(); }
+    g.restore(); disc(g, 0, 0, 5, '#8fd8ff', '#2f7f9e', 1.5);
+    rr(g, 20, -3, 14, 6, 2); g.fillStyle = '#8a929c'; g.fill();
+  },
+  greenhouse(g, t) {
+    shadow(g, 32, 11); rr(g, -27, -18, 54, 36, 8); g.fillStyle = '#2a5a3a'; g.fill();
+    rr(g, -25, -16, 50, 32, 7); g.fillStyle = lin(g, -25, -16, 25, 16, '#4fa869', '#a9eaa5'); g.fill();
+    for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) disc(g, -18 + c * 7.2, -8 + r * 8, 2.6, '#2d8a4a');
+    g.strokeStyle = 'rgba(255,255,255,.35)'; g.lineWidth = 1; g.beginPath(); for (const x of [-12, 0, 12]) { g.moveTo(x, -16); g.lineTo(x, 16); } g.stroke();
+    rr(g, -25, -16, 50, 32, 7); g.strokeStyle = 'rgba(235,255,240,.85)'; g.lineWidth = 2; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,.14)'; g.beginPath(); g.moveTo(-25, -16); g.lineTo(0, -16); g.lineTo(-25, 8); g.fill();
+  },
+  lab(g, t) {
+    shadow(g, 28, 10); rr(g, -24, -16, 40, 32, 4); g.fillStyle = '#e6e8ec'; g.fill(); g.strokeStyle = '#8a8f98'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#3b82c4'; g.fillRect(-20, -12, 32, 10); g.fillStyle = 'rgba(255,255,255,.3)'; g.fillRect(-20, -12, 32, 3);
+    rr(g, -6, 4, 12, 12, 2); g.fillStyle = '#566272'; g.fill();
+    disc(g, 22, -8, 9, '#d7dbe2', '#7a808a', 1.5);
+    g.strokeStyle = '#7a808a'; g.lineWidth = 2; g.beginPath(); g.moveTo(22, -8); g.lineTo(22 + Math.cos(t) * 6, -8 + Math.sin(t) * 6); g.stroke();
+    disc(g, -19, 11, 2.2, Math.sin(t * 4) > 0 ? '#ff6b6b' : '#7a2a2a');
+  },
+  printer(g, t) {
+    shadow(g, 28, 10); rr(g, -26, -20, 52, 40, 3); g.fillStyle = '#5d4033'; g.fill(); g.strokeStyle = '#9aa0a8'; g.lineWidth = 3; g.stroke();
+    for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? '#b9714a' : '#a86139'; g.fillRect(-14, 12 - i * 4, 28, 3.5); }
+    const x = Math.sin(t * 1.5) * 14; g.fillStyle = '#f4b73f'; g.fillRect(x - 4, -8, 8, 8);
+    g.strokeStyle = '#f4b73f'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, -8 + 14); g.stroke();
+    g.fillStyle = '#9aa0a8'; g.fillRect(-26, -9, 52, 2);
+  },
+  shelter(g) {
+    shadow(g, 28, 10); const m = g.createRadialGradient(-8, -8, 3, 0, 4, 30); m.addColorStop(0, '#a8694b'); m.addColorStop(1, '#6a3b29');
+    g.fillStyle = m; g.beginPath(); g.ellipse(0, 4, 30, 22, 0, 0, 7); g.fill();
+    rr(g, -8, 6, 16, 14, 3); g.fillStyle = '#2b2f36'; g.fill(); g.strokeStyle = '#8a8f98'; g.lineWidth = 1.5; g.stroke();
+    disc(g, 0, -8, 10, '#ffd23f', '#a07a00', 1);
+    g.fillStyle = '#1a1a1a'; for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 - Math.PI / 2 - Math.PI / 6; g.beginPath(); g.moveTo(0, -8); g.arc(0, -8, 8, a, a + Math.PI / 3); g.closePath(); g.fill(); }
+    disc(g, 0, -8, 2, '#ffd23f'); disc(g, 0, -8, 1.3, '#1a1a1a');
+  },
+  lava(g, t) {
+    rr(g, -17, -14, 34, 28, 6); g.fillStyle = lin(g, -17, -14, 17, 14, '#dfe2e7', '#9fa4ac'); g.fill(); g.strokeStyle = '#5b6068'; g.lineWidth = 1.5; g.stroke();
+    g.fillStyle = '#e2663a'; g.fillRect(-17, -9, 34, 4);
+    rr(g, -8, -2, 16, 14, 3); g.fillStyle = `rgba(255,216,138,${.85 + .15 * Math.sin(t * 2)})`; g.fill();
+    g.strokeStyle = '#d8d4cc'; g.lineWidth = 2; g.beginPath(); g.moveTo(13, -14); g.lineTo(13, -24); g.stroke(); disc(g, 13, -25, 2.5, '#ff6b6b');
+  }
+};
+function drawBuilding(g, type, x, y, size, o) {
+  o = o || {}; g.save(); g.translate(x, y); const k = size / TS; g.scale(k, k); g.textAlign = 'center';
+  const t = o.t || 0;
+  if (o.alpha != null) g.globalAlpha = o.alpha;
+  if (o.left > 0) {
+    g.globalAlpha *= .3; DRAW[type](g, 0); g.globalAlpha = 1;
+    g.setLineDash([5, 4]); g.strokeStyle = '#ffd88a'; g.lineWidth = 2; g.strokeRect(-28, -26, 56, 52);
+    g.setLineDash([]); g.beginPath(); g.moveTo(-28, -26); g.lineTo(28, 26); g.moveTo(28, -26); g.lineTo(-28, 26); g.strokeStyle = 'rgba(255,216,138,.4)'; g.stroke();
+    rr(g, -14, -10, 28, 20, 5); g.fillStyle = 'rgba(30,14,8,.8)'; g.fill();
+    g.fillStyle = '#ffd88a'; g.font = `700 15px ${FONT}`; g.fillText(o.left + '솔', 0, 5);
+  } else DRAW[type](g, t);
+  if (o.broken) { const a = .6 + .4 * Math.sin(t * 6); g.globalAlpha = a; disc(g, 22, -22, 10, '#ff5d5d', '#fff', 1.5); g.fillStyle = '#fff'; g.font = `700 14px ${FONT}`; g.fillText('!', 22, -17); }
+  g.restore();
+}
+'use strict';
+/* ===== 렌더링 C: 맵 루프, 날씨 효과 ===== */
+let mapCv, mapG, last = 0;
+const fx = { flareUntil: 0, parts: [] };
+for (let i = 0; i < 120; i++) fx.parts.push({ x: Math.random() * CW, y: Math.random() * CH, v: 260 + Math.random() * 320, l: 14 + Math.random() * 26, a: .2 + Math.random() * .4 });
+
+function initMap(canvas) {
+  mapCv = canvas; mapCv.width = CW * DPR; mapCv.height = CH * DPR; mapG = mapCv.getContext('2d');
+  bgCanvas = buildBg(); requestAnimationFrame(frame);
+}
+function sparkle(g, x, y, s, a) {
+  g.fillStyle = `rgba(255,255,255,${a})`; g.beginPath();
+  g.moveTo(x, y - s); g.lineTo(x + s * .25, y - s * .25); g.lineTo(x + s, y); g.lineTo(x + s * .25, y + s * .25);
+  g.lineTo(x, y + s); g.lineTo(x - s * .25, y + s * .25); g.lineTo(x - s, y); g.lineTo(x - s * .25, y - s * .25); g.fill();
+}
+function frame(ms) {
+  requestAnimationFrame(frame);
+  if (document.hidden) return;
+  const dt = Math.min(.05, (ms - last) / 1000); last = ms;
+  drawMap(REDUCED ? 0 : ms / 1000, dt);
+}
+function drawMap(t, dt) {
+  const g = mapG; g.setTransform(DPR, 0, 0, DPR, 0, 0);
+  g.drawImage(bgCanvas, 0, 0, CW, CH);
+  if (!G) return;
+  for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) if (MAP_ROWS[y][x] === 'i') {
+    const cx = x * TS + TS / 2, cy = y * TS + TS / 2;
+    for (let k = 0; k < 3; k++) sparkle(g, cx + (k - 1) * 14, cy + ((k * 7) % 11) - 6, 4, Math.max(0, Math.sin(t * 2 + k * 2 + x)) * .9);
+  }
+  // 설치 가능한 칸 표시
+  if (ui.sel) for (let y = 0; y < GRID_H; y++) for (let x = 0; x < GRID_W; x++) if (canBuild(G, ui.sel, x, y).ok) {
+    const cx = x * TS + TS / 2, cy = y * TS + TS / 2;
+    g.fillStyle = 'rgba(120,255,190,.12)'; g.fillRect(x * TS + 3, y * TS + 3, TS - 6, TS - 6);
+    g.strokeStyle = `rgba(150,255,205,${.45 + .2 * Math.sin(t * 4)})`; g.setLineDash([4, 4]); g.lineWidth = 1.5; g.strokeRect(x * TS + 3, y * TS + 3, TS - 6, TS - 6); g.setLineDash([]);
+  }
+  const list = G.buildings.slice().sort((a, b) => a.y - b.y);
+  for (const b of list) {
+    const sel = ui.inspect === b;
+    if (sel) { g.strokeStyle = '#ffd88a'; g.lineWidth = 2.5; rr(g, b.x * TS + 2, b.y * TS + 2, TS - 4, TS - 4, 8); g.stroke(); }
+    drawBuilding(g, b.type, b.x * TS + TS / 2, b.y * TS + TS / 2, TS, { t, left: b.left, broken: b.broken });
+  }
+  if (ui.hover) {
+    const { x, y } = ui.hover;
+    if (ui.sel) {
+      const ok = canBuild(G, ui.sel, x, y).ok;
+      g.fillStyle = ok ? 'rgba(120,255,190,.22)' : 'rgba(255,90,90,.28)'; g.fillRect(x * TS, y * TS, TS, TS);
+      drawBuilding(g, ui.sel, x * TS + TS / 2, y * TS + TS / 2, TS, { t, alpha: ok ? .7 : .35 });
+    } else { g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = 1.5; g.strokeRect(x * TS + 1, y * TS + 1, TS - 2, TS - 2); }
+  }
+  // 먼지 폭풍
+  if (G.mods.some(m => m.kind === 'storm')) {
+    g.fillStyle = 'rgba(196,104,52,.30)'; g.fillRect(0, 0, CW, CH);
+    const hz = g.createLinearGradient(0, 0, CW, 0); const o = REDUCED ? 0 : (t * .15) % 1;
+    hz.addColorStop(0, 'rgba(230,150,90,.12)'); hz.addColorStop(.5 + o * .0, 'rgba(240,170,110,.32)'); hz.addColorStop(1, 'rgba(230,150,90,.12)');
+    g.fillStyle = hz; g.fillRect(0, 0, CW, CH);
+    if (!REDUCED) {
+      g.lineWidth = 1.5; g.lineCap = 'round';
+      for (const p of fx.parts) {
+        p.x += p.v * dt; p.y += p.v * dt * .22; if (p.x > CW + 40) { p.x = -40; p.y = Math.random() * CH; } if (p.y > CH) p.y = 0;
+        g.strokeStyle = `rgba(245,190,130,${p.a})`; g.beginPath(); g.moveTo(p.x, p.y); g.lineTo(p.x - p.l, p.y - p.l * .22); g.stroke();
+      }
+    }
+  }
+  // 태양 입자 폭풍
+  if (performance.now() < fx.flareUntil) {
+    const a = REDUCED ? .2 : .14 + .14 * Math.abs(Math.sin(t * 14));
+    g.fillStyle = `rgba(214,190,255,${a})`; g.fillRect(0, 0, CW, CH);
+    const v = g.createRadialGradient(CW / 2, CH / 2, CH * .3, CW / 2, CH / 2, CW * .6); v.addColorStop(0, 'rgba(255,255,255,0)'); v.addColorStop(1, 'rgba(190,150,255,.45)');
+    g.fillStyle = v; g.fillRect(0, 0, CW, CH);
+  }
+}
+function tileFromEvent(e) {
+  const r = mapCv.getBoundingClientRect();
+  const x = Math.floor((e.clientX - r.left) / r.width * GRID_W), y = Math.floor((e.clientY - r.top) / r.height * GRID_H);
+  return (x < 0 || y < 0 || x >= GRID_W || y >= GRID_H) ? null : { x, y };
+}
+function thumb(canvas, type) {
+  const s = 56; canvas.width = s * DPR; canvas.height = s * DPR; canvas.style.width = s + 'px'; canvas.style.height = s + 'px';
+  const g = canvas.getContext('2d'); g.scale(DPR, DPR);
+  g.fillStyle = type === 'ice' ? '#a9d4e8' : '#a24b2a'; rr(g, 0, 0, s, s, 10); g.fill();
+  g.save(); rr(g, 0, 0, s, s, 10); g.clip(); drawBuilding(g, type, s / 2, s / 2 + 1, s * .96, { t: 0 }); g.restore();
+}
+'use strict';
+/* ===== UI A: 화면 그리기 ===== */
+let G = null;
+const ui = { tab: 'build', sel: null, hover: null, inspect: null, note: null };
+const $ = id => document.getElementById(id);
+const r1 = x => Math.round(x * 10) / 10;
+const sgn = x => (x >= 0 ? '+' : '−') + Math.abs(r1(x));
+let toastT = 0;
+function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 1700); }
+
+function renderAll() { renderTop(); renderRes(); renderActions(); renderPanel(); renderMs(); renderFact(); renderBanner(); renderHint(); renderInsp(); }
+function renderTop() {
+  $('solNum').innerHTML = `SOL ${Math.min(G.sol, WIN_SOL)} <span>/ ${WIN_SOL}</span>`;
+  $('solBar').style.width = Math.min(100, (G.sol - 1) / WIN_SOL * 100) + '%';
+}
+function chip(key, formula, name, color, val, delta, cls, pct, tip) {
+  return `<div class="chip ${cls}" style="--c:var(${color})" title="${tip}"><div class="k"><span>${name}</span><b>${formula}</b></div><div class="v">${val}</div><div class="d ${delta.c}">${delta.t}</div><div class="m"><i style="width:${Math.max(0, Math.min(100, pct))}%"></i></div></div>`;
+}
+function renderRes() {
+  const f = flows(G), n = alive(G).length, out = [];
+  const stock = (k, formula, name, color, tip) => {
+    const v = G.res[k], net = f.net[k], days = net < 0 ? Math.floor(v / -net) : null;
+    const cls = (v <= 0 || (days !== null && days <= 3)) ? 'crit' : (days !== null && days <= 8) ? 'warn' : '';
+    const d = net >= 0 ? { t: `${sgn(net)}/솔`, c: 'up' } : { t: `${sgn(net)}/솔 · ${days}솔 후 고갈`, c: 'dn' };
+    out.push(chip(k, formula, name, color, Math.floor(v), d, cls, v / Math.max(1, f.use[k] * 12) * 100, tip));
+  };
+  stock('o2', 'O₂', '산소', '--o2', '대원 1명당 솔마다 1 소비. MOXIE가 화성 대기의 CO₂로 만듭니다.');
+  stock('water', 'H₂O', '물', '--water', '식수·위생용. 얼음 채굴기로 얻습니다.');
+  stock('food', 'FOOD', '식량', '--food', '대원 1명당 솔마다 1 소비. 온실에서 생산합니다.');
+  const dem = f.d1 + f.d2, pcls = f.r1 < 1 ? 'crit' : (f.r2 < 1 && f.d2 > 0) ? 'warn' : '';
+  out.push(chip('power', 'kW', '전력', '--power', r1(f.prod), { t: `수요 ${r1(dem)}` + (f.r1 < 1 ? ' · 생명유지 부족' : f.r2 < 1 && f.d2 > 0 ? ' · 연구·생산 감속' : ''), c: pcls ? 'dn' : 'up' }, pcls, dem ? f.prod / dem * 100 : 100, '발전량과 수요. 부족하면 연구·생산이 먼저 멈춥니다.'));
+  out.push(chip('materials', 'MAT', '자재', '--mat', Math.floor(G.res.materials), { t: `${sgn(f.make.materials)}/솔`, c: f.make.materials > 0 ? 'up' : '' }, '', G.res.materials / 2, '건물을 짓는 데 씁니다.'));
+  out.push(chip('science', 'SCI', '과학', '--sci', Math.floor(G.res.science), { t: `${sgn(f.make.science)}/솔`, c: f.make.science > 0 ? 'up' : '' }, '', G.res.science * 4, '연구에 씁니다.'));
+  const avg = n ? Math.round(alive(G).reduce((a, c) => a + c.hp, 0) / n) : 0;
+  out.push(chip('crew', 'CREW', '대원', '--ok', n, { t: `침실 ${beds(G)} · 건강 ${avg}%`, c: avg < 60 ? 'dn' : '' }, avg < 50 ? 'crit' : avg < 80 ? 'warn' : '', avg, '대원 수와 평균 건강.'));
+  $('res').innerHTML = out.join('');
+}
+function renderActions() {
+  const blocked = !!G.over || G.queue.length > 0, ap = $('ap');
+  ap.innerHTML = '행동력 ' + Array.from({ length: G.apMax }, (_, i) => `<i class="${i < G.ap ? '' : 'u'}"></i>`).join('');
+  const can = G.ap > 0 && !blocked;
+  $('actDig').disabled = !can; $('actDig').textContent = `레골리스 채굴 +${6 + (has(G, 'isru') ? 3 : 0)}`;
+  $('actAnalyze').disabled = !can;
+  $('actRepair').disabled = !can || !G.buildings.some(b => b.broken);
+  $('btnNext').disabled = blocked; $('btnNext5').disabled = blocked;
+}
+function renderBanner() {
+  const f = flows(G), t = [], st = G.mods.find(m => m.kind === 'storm'), cj = G.mods.find(m => m.kind === 'conj'), bl = G.mods.find(m => m.kind === 'blight');
+  if (st) t.push(`<span class="tag bad">먼지 폭풍 · ${st.left}솔 남음</span>`);
+  if (cj) t.push(`<span class="tag">통신 두절 · ${cj.left}솔</span>`);
+  if (bl) t.push(`<span class="tag">온실 오염 · ${bl.left}솔</span>`);
+  if (f.r1 < 1) t.push('<span class="tag bad">전력 부족</span>');
+  $('banner').innerHTML = t.join('');
+}
+function renderHint() {
+  const h = $('hint');
+  if (ui.sel) { const d = BUILDINGS[ui.sel]; h.textContent = `건설 모드: ${d.name} (자재 ${costOf(G, ui.sel)}). 초록 칸을 눌러 설치하세요. Esc로 취소.`; return; }
+  if (ui.hover) {
+    const { x, y } = ui.hover, b = bAt(G, x, y), c = tileAt(x, y);
+    h.textContent = b ? `${BUILDINGS[b.type].name}: 눌러서 정보 보기` : ({ '#': '바위와 분화구: 건설할 수 없음', 'i': '얼음 매장지: 얼음 채굴기를 지을 수 있음', 'L': '용암동굴 입구: 연구 후 거점을 지을 수 있음', '.': '평지: 대부분의 건물을 지을 수 있음' })[c];
+    return;
+  }
+  h.textContent = '건설 탭에서 건물을 고른 뒤 지도의 칸을 누르세요. 기존 건물을 누르면 정보가 보입니다.';
+}
+function renderInsp() {
+  const el = $('insp'), b = ui.inspect;
+  if (!b || !G.buildings.includes(b)) { ui.inspect = null; el.hidden = true; return; }
+  const d = BUILDINGS[b.type], st = b.left > 0 ? `건설 중 · ${b.left}솔 남음` : b.broken ? '고장' : '정상 가동';
+  el.hidden = false;
+  el.innerHTML = `<div style="min-width:0"><b>${d.name}</b> <span style="color:${b.broken ? 'var(--bad)' : 'var(--muted)'}">· ${st}</span><div class="ds" style="color:var(--muted);font-size:13px">${d.desc}</div></div><div class="row" style="margin:0">` +
+    (b.broken ? `<button class="btn sm pri" data-i="fix" ${G.ap < 1 ? 'disabled' : ''}>수리 (행동력 1)</button>` : '') +
+    (d.fixed ? '' : `<button class="btn sm" data-i="del">철거 (자재 +${Math.floor(d.cost / 2)})</button>`) + `<button class="btn sm" data-i="x">닫기</button></div>`;
+}
+function renderMs() {
+  $('ms').innerHTML = MS_LIST.map(m => `<li class="${G.ms[m.id] ? 'on' : ''}">${m.name}</li>`).join('') + `<li class="${G.sol > WIN_SOL ? 'on' : ''}">${WIN_SOL}솔까지 기지 유지</li>`;
+}
+function renderFact() {
+  const f = ui.note || G.fact || FACTS[0];
+  $('fact').innerHTML = `<b>화성 과학 노트 · ${f.t}</b><p>${f.x}</p>`;
+}
+function renderPanel() {
+  const p = $('panel'), keep = p.querySelector('.list,.log'), top = keep ? keep.scrollTop : 0;
+  document.querySelectorAll('#tabs button').forEach(b => b.setAttribute('aria-selected', b.dataset.tab === ui.tab));
+  let h = '';
+  if (ui.tab === 'build') {
+    h = '<div class="list">' + BUILD_ORDER.map(k => {
+      const d = BUILDINGS[k], lock = d.tech && !has(G, d.tech), c = costOf(G, k), own = G.buildings.filter(b => b.type === k).length;
+      return `<button type="button" class="item ${ui.sel === k ? 'sel' : ''} ${lock ? 'off' : ''}" data-b="${k}"><canvas data-th="${k}"></canvas><div style="min-width:0"><div class="nm"><span>${d.name}${own ? ` <span style="color:var(--muted);font-weight:400">×${own}</span>` : ''}</span><span class="cost ${G.res.materials >= c ? '' : 'no'}">자재 ${c}</span></div><div class="ds">${lock ? '연구 필요: ' + TECHS[d.tech].name : d.desc}</div></div></button>`;
+    }).join('') + '</div>';
+  } else if (ui.tab === 'tech') {
+    h = '<div class="list">' + TECH_ORDER.map(id => {
+      const t = TECHS[id], done = has(G, id), r = canResearch(G, id);
+      return `<div class="item" style="grid-template-columns:minmax(0,1fr) auto"><div style="min-width:0"><div class="nm"><span>${t.name}</span></div><div class="ds">${t.desc}${t.req.length ? ' · 선행: ' + t.req.map(x => TECHS[x].name).join(', ') : ''}</div></div>` +
+        (done ? '<span class="cost ok">완료</span>' : `<button class="btn sm" data-t="${id}" ${r.ok ? '' : 'disabled'} title="${r.why || ''}">과학 ${t.cost}</button>`) + '</div>';
+    }).join('') + '</div>';
+  } else if (ui.tab === 'crew') {
+    const n = alive(G).length;
+    h = `<div class="card"><div class="nm" style="display:flex;justify-content:space-between"><b>거주 ${n} / ${beds(G)}명</b><span style="color:var(--muted)">사망 ${G.deaths}</span></div></div><div class="list" style="margin-top:8px">` +
+      G.crew.map(c => `<div class="card crew ${c.alive ? '' : 'dead'}"><div class="av">${c.name[0]}</div><div style="min-width:0"><div>${c.name} <span style="color:var(--muted);font-size:12px">${c.role}</span></div><div class="hp"><i style="width:${c.hp}%;background:${c.hp < 40 ? 'var(--bad)' : c.hp < 75 ? 'var(--warn)' : 'var(--ok)'}"></i></div></div></div>`).join('') + '</div>';
+  } else {
+    h = '<div class="card"><div class="log">' + G.log.map(l => `<div class="${l.type}"><em>SOL ${l.sol}</em>${l.msg}</div>`).join('') + '</div></div>';
+  }
+  p.innerHTML = h;
+  p.querySelectorAll('canvas[data-th]').forEach(c => thumb(c, c.dataset.th));
+  const nl = p.querySelector('.list,.log'); if (nl) nl.scrollTop = top;
+}
+'use strict';
+/* ===== UI B: 입력, 모달, 시작 ===== */
+let modalBlocking = false;
+function openModal(html, blocking) { modalBlocking = !!blocking; $('dlg').innerHTML = html; $('modal').hidden = false; const b = $('dlg').querySelector('button:not(:disabled)'); if (b) b.focus(); }
+function closeModal() { $('modal').hidden = true; }
+
+const HOW = `<ul>
+<li>대원 6명과 함께 <b>${WIN_SOL}솔</b>(화성의 ${WIN_SOL}일) 동안 기지를 지켜 정착지로 키우는 게임입니다.</li>
+<li>한 솔마다 건설·연구·행동(채굴, 분석)을 한 뒤 <b>다음 솔</b>을 누르세요.</li>
+<li>산소·물·식량이 0이 되면 대원이 다치고, 전력이 모자라면 연구와 생산이 먼저 멈춥니다.</li>
+<li>먼지 폭풍과 태양 입자 폭풍이 옵니다. 원자로와 대피소를 미리 준비하세요.</li>
+<li>16, 32, 48솔에 지구 보급선이 오며, 침실이 있어야 새 대원이 내립니다.</li>
+<li>한 판은 보통 30~60분 정도입니다. <b>5솔 진행</b>으로 속도를 낼 수 있고, 키보드는 Space(다음 솔), Esc(취소).</li></ul>`;
+function showBriefing() {
+  openModal(`<h2>미션 브리핑</h2><p>당신은 붉은 새벽 기지의 사령관입니다. 착륙은 성공했지만, 지금부터가 진짜 생존입니다.</p>${HOW}<div class="row"><button class="btn pri" data-m="start" type="button">임무 시작</button></div>`, true);
+}
+function showHelp() { openModal(`<h2>게임 방법</h2>${HOW}<div class="row"><button class="btn pri" data-m="close" type="button">닫기</button></div>`, false); }
+function showEvent() {
+  const e = G.queue[0]; if (!e) return;
+  openModal(`<h2>${e.title}</h2><p>${e.text}</p>` + e.choices.map((c, i) =>
+    `<button class="choice" type="button" data-c="${i}" ${canAfford(G, c.cost) ? '' : 'disabled'}><b>${c.label}</b><small>${c.hint}${canAfford(G, c.cost) ? '' : ' (자재 부족)'}</small></button>`).join(''), true);
+}
+function showEnd() {
+  const sc = score(G), win = G.over === 'win', n = alive(G).length;
+  const sciLine = G.fact ? `<p><b style="color:var(--sci)">${G.fact.t}</b> ${G.fact.x}</p>` : '';
+  openModal(win
+    ? `<h2>정착 성공</h2><div class="big">${sc.grade}</div><p>${WIN_SOL}솔을 버텨 기지를 정착지로 키웠습니다.</p><ul><li>생존 대원 ${n}명 (사망 ${G.deaths}명)</li><li>미션 목표 ${sc.m} / 5 달성</li><li>완료한 연구 ${Object.keys(G.techs).length} / ${TECH_ORDER.length}</li><li>점수 ${sc.total}</li></ul>${sciLine}<div class="row"><button class="btn pri" data-m="restart" type="button">다시 도전</button></div>`
+    : `<h2>기지 상실</h2><p>${G.sol - 1}솔째에 마지막 대원을 잃었습니다. 산소·물·식량·전력 중 무엇이 먼저 끊겼는지 기록 탭에서 확인해 보세요.</p><ul><li>미션 목표 ${sc.m} / 5</li><li>점수 ${sc.total}</li></ul><div class="row"><button class="btn pri" data-m="restart" type="button">다시 도전</button></div>`, true);
+}
+function afterAdvance() {
+  renderAll();
+  if (G.over) showEnd(); else if (G.queue.length) showEvent();
+}
+function nextSol(n) {
+  if (!G || G.over || G.queue.length) return;
+  ui.note = null; ui.inspect = null;
+  for (let i = 0; i < n; i++) {
+    const n0 = G.logN; advanceSol(G);
+    if (G.over || G.queue.length) break;
+    if (G.log.slice(0, G.logN - n0).some(l => l.type === 'warn' || l.type === 'bad')) break;
+  }
+  afterAdvance();
+}
+function startGame() {
+  G = newGame((Date.now() % 100000) + 1); ui.sel = null; ui.hover = null; ui.inspect = null; ui.note = null; ui.tab = 'build';
+  pickFact(G, 'day'); renderAll(); showBriefing();
+}
+function doAct(kind) { const m = act(G, kind); if (m) { toast(m); addLog(G, 'info', m); } renderAll(); }
+
+document.addEventListener('click', e => {
+  const t = e.target.closest('button'); if (!t) return;
+  if (t.dataset.m) { closeModal(); if (t.dataset.m === 'restart') startGame(); return; }
+  if (t.dataset.c !== undefined) {
+    const ev = G.queue[0]; if (!resolveEvent(G, +t.dataset.c)) return;
+    if (ev.id === 'flare') fx.flareUntil = performance.now() + 2600;
+    closeModal(); afterAdvance(); return;
+  }
+  if (t.dataset.tab) { ui.tab = t.dataset.tab; renderPanel(); return; }
+  if (t.dataset.b) {
+    const k = t.dataset.b, d = BUILDINGS[k];
+    ui.note = { t: d.name, x: d.sci };
+    if (d.tech && !has(G, d.tech)) { toast('연구가 필요합니다: ' + TECHS[d.tech].name); ui.sel = null; }
+    else { ui.sel = ui.sel === k ? null : k; ui.inspect = null; }
+    renderAll(); return;
+  }
+  if (t.dataset.t) { if (research(G, t.dataset.t)) { ui.note = { t: TECHS[t.dataset.t].name, x: TECHS[t.dataset.t].sci }; toast('연구 완료: ' + TECHS[t.dataset.t].name); } renderAll(); return; }
+  if (t.dataset.i) {
+    const b = ui.inspect;
+    if (t.dataset.i === 'fix' && b && G.ap > 0) { b.broken = false; G.ap--; addLog(G, 'info', BUILDINGS[b.type].name + ' 수리 완료.'); toast('수리 완료'); }
+    if (t.dataset.i === 'del' && b) { demolish(G, b); ui.inspect = null; }
+    if (t.dataset.i === 'x') ui.inspect = null;
+    renderAll(); return;
+  }
+  switch (t.id) {
+    case 'btnNext': nextSol(1); break;
+    case 'btnNext5': nextSol(5); break;
+    case 'actDig': doAct('dig'); break;
+    case 'actAnalyze': doAct('analyze'); break;
+    case 'actRepair': doAct('repair'); break;
+    case 'btnHelp': showHelp(); break;
+    case 'btnRestart': openModal('<h2>처음부터 다시 할까요?</h2><p>지금까지의 진행이 사라집니다.</p><div class="row"><button class="btn pri" data-m="restart" type="button">다시 시작</button><button class="btn" data-m="close" type="button">취소</button></div>', false); break;
+  }
+});
+function wireMap() {
+  const cv = $('map');
+  cv.addEventListener('pointermove', e => { ui.hover = tileFromEvent(e); renderHint(); });
+  cv.addEventListener('pointerleave', () => { ui.hover = null; renderHint(); });
+  cv.addEventListener('click', e => {
+    if (!G || G.over || !$('modal').hidden) return;
+    const t = tileFromEvent(e); if (!t) return; ui.hover = t;
+    if (ui.sel) {
+      const r = canBuild(G, ui.sel, t.x, t.y); if (!r.ok) { toast(r.why); return; }
+      const name = BUILDINGS[ui.sel].name; place(G, ui.sel, t.x, t.y); toast(name + ' 건설 시작');
+      if (G.res.materials < costOf(G, ui.sel)) ui.sel = null;
+    } else ui.inspect = bAt(G, t.x, t.y) || null;
+    renderAll();
+  });
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('modal').hidden && !modalBlocking) closeModal(); else { ui.sel = null; ui.inspect = null; if (G) renderAll(); } return; }
+  if (e.code === 'Space' && document.activeElement === document.body && $('modal').hidden) { e.preventDefault(); nextSol(1); }
+});
+wireMap(); initMap($('map')); startGame();
+</script>
